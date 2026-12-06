@@ -199,7 +199,12 @@ export function OperatorConsole() {
   );
 
   useEffect(() => {
-    void loadAll(null);
+    // Defer the first load out of the effect body: loadAll updates state
+    // synchronously when it starts, which would cascade renders on mount.
+    const handle = window.setTimeout(() => {
+      void loadAll(null);
+    }, 0);
+    return () => window.clearTimeout(handle);
   }, [loadAll]);
 
   useEffect(() => {

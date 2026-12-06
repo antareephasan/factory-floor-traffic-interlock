@@ -53,9 +53,14 @@ function useNow(intervalMs: number): number | null {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    setNow(Date.now());
+    // Defer the first tick out of the effect body: setting state synchronously
+    // here would trigger a cascading render before the commit completes.
+    const initial = window.setTimeout(() => setNow(Date.now()), 0);
     const handle = window.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => window.clearInterval(handle);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(handle);
+    };
   }, [intervalMs]);
 
   return now;
