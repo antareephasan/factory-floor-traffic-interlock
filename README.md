@@ -268,7 +268,12 @@ Open `http://localhost:3000`:
 
 ---
 
-## API Surface
+## API & MQTT Reference
+
+For the complete endpoint-by-endpoint reference — every method, path, field,
+status code, error envelope, example response and `curl` command — see
+**[docs/api.md](docs/api.md)**. The MQTT topic/payload contract is documented
+there as well. The summary below is unchanged.
 
 All endpoints accept/return JSON. Telemetry and command bodies are `snake_case`;
 the create-junction body uses snake_case keys except its optional `timings`
