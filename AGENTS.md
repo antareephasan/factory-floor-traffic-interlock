@@ -1,3 +1,27 @@
+# Agent Operating Rules — Factory Floor Traffic & Bay Interlock System
+
+## Architecture Boundaries
+
+- `src/domain/`: Pure, framework-agnostic TypeScript state machine, phase scheduler, safety invariant validators, and command/event arbitration. **Zero imports** from `next`, `react`, `pg`, browser APIs, or wall-clock/timer side effects. Must be directly unit-testable.
+- `src/db/`: PostgreSQL connection pool (`pg`), SQL schema (`src/db/schema.sql`), query/repository helpers, and idempotent initialization/seed scripts.
+- `src/services/`: Application orchestration layer combining the pure domain engine, per-junction serialized async execution (mutex/queue per `junctionId`), non-blocking transition timers, and PLC controller simulation/ACK handling.
+- `src/app/api/`: Next.js App Router REST API route handlers.
+- `src/app/` & `src/components/`: Responsive Operator Console UI using React, Next.js App Router, and Tailwind CSS.
+
+## Hard Safety Invariants (Non-Negotiable)
+
+1. **No Conflicting Greens:** `NS` (North-South) and `EW` (East-West) must never both be `GREEN`.
+2. **Mandatory Clearance Sequence:** Transitions must follow `GREEN -> YELLOW (5000ms) -> ALL_RED (2000ms) -> GREEN` for the next direction. Never jump directly `GREEN -> GREEN`. Support a configurable timing scale (e.g., via env/config) for fast local testing while defaulting to `5000ms` yellow and `2000ms` all-red.
+3. **No Direct State Writes:** Clients submit intents/events/commands (`VEHICLE_ARRIVED`, `VEHICLE_CLEARED`, `MANUAL_GREEN_REQUEST`, `RETURN_TO_AUTOMATIC`, `EMERGENCY`, controller ACKs), never raw signal states.
+4. **Desired vs. Actual State:** Track `desired_signals` and `actual_signals` separately alongside `mode` (`AUTOMATIC`, `MANUAL`, `EMERGENCY`, `DEGRADED`) and `controller_status` (`ONLINE`, `OFFLINE`, `DEGRADED`). If `actual_signals` diverges from `desired_signals`, a controller returns `NACK` or `OFFLINE`, or an ACK times out, transition to `DEGRADED` / fail-safe state.
+
+## Coding & Workflow Standards
+
+- **Never** use blocking `sleep()` inside HTTP request handlers.
+- **Never** hardcode `"Junction A"` inside domain logic or reusable UI components; support multiple junctions dynamically (`Junction A`, `Junction B`, etc.).
+- Keep functions small, strictly typed, and explicit about edge cases.
+- After completing a stage, list modified/created files and provide exact verification commands (`npx tsc --noEmit`, unit tests, `curl` checks, or `npm run build`).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
