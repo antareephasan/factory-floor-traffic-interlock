@@ -62,6 +62,14 @@ npm run dev              # http://localhost:3000
 CONSTRAINT IF EXISTS`, and the seed uses `ON CONFLICT DO NOTHING`, so live state
 and counters are never reset.
 
+The server also runs the same idempotent initialization on every boot from
+`src/instrumentation.ts`, before startup recovery and before the first request.
+That means a brand-new database (for example a fresh Railway PostgreSQL service)
+creates its tables automatically; the manual `seed.ts` step is only needed if
+you want to initialize the schema without starting the server. Schema
+application is serialized with a PostgreSQL advisory lock so several instances
+can boot at once safely.
+
 ### 4. Verification commands
 
 ```bash

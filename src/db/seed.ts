@@ -44,6 +44,16 @@ async function resolveSchemaPath(): Promise<string> {
   );
 }
 
+/**
+ * Session-scoped advisory lock key guarding schema application.
+ *
+ * Every process that boots (e.g. several Railway replicas at once) tries to
+ * apply the schema, and some DDL statements (DROP TRIGGER / ADD CONSTRAINT)
+ * are not safe to run concurrently. The lock serializes them; it is released
+ * automatically when the transaction commits or rolls back.
+ */
+const SCHEMA_LOCK_KEY = 847_255_301;
+
 /** Applies schema.sql atomically. DDL is idempotent, so reruns are safe. */
 async function applySchema(pool: Pool): Promise<void> {
   const schemaPath = await resolveSchemaPath();
@@ -52,6 +62,7 @@ async function applySchema(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock($1)", [SCHEMA_LOCK_KEY]);
     await client.query(sql);
     await client.query("COMMIT");
   } catch (error) {
@@ -104,7 +115,13 @@ async function seedDefaults(client: PoolClient): Promise<{
   };
 }
 
-/** Ensures the schema exists and the default junction/queues are present. */
+/**
+ * Ensures the schema exists and the default junction/queues are present.
+ *
+ * Called both by the CLI entry point below and by `instrumentation.ts` on
+ * every server boot, so a fresh PostgreSQL instance (e.g. a new Railway
+ * database service) is initialized without a manual migration step.
+ */
 export async function seedDatabase(): Promise<{
   junctionInserted: number;
   queuesInserted: number;

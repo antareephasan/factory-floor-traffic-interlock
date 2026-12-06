@@ -1,14 +1,36 @@
 /**
  * Next.js server-start hook.
  *
- * Runs once per Node process: recovers junctions left mid-clearance, expired
- * manual overrides and overdue controller ACKs before the first request is
- * served, then re-arms their timers. Finally it starts the optional MQTT
- * bridge when `MQTT_BROKER_URL` is configured; the REST API is unaffected.
+ * Runs once per Node process: initializes the database schema, recovers
+ * junctions left mid-clearance, expired manual overrides and overdue
+ * controller ACKs before the first request is served, then re-arms their
+ * timers. Finally it starts the optional MQTT bridge when `MQTT_BROKER_URL` is
+ * configured; the REST API is unaffected.
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NEXT_PHASE === "phase-production-build") return;
+
+  // Initialize the database before anything reads from it. On a fresh
+  // PostgreSQL instance (e.g. a new Railway database service) no tables exist
+  // yet, and recovery plus every API request would fail with
+  // 'relation "junctions" does not exist'. Schema and seed are idempotent, so
+  // this is safe on every boot and on an already-populated database.
+  try {
+    const { seedDatabase } = await import("@/db/seed");
+    const summary = await seedDatabase();
+    console.log(
+      "[db] schema ready; default junction " +
+        (summary.junctionInserted === 1 ? "inserted" : "already present") +
+        `; queue rows inserted: ${summary.queuesInserted}.`,
+    );
+  } catch (error) {
+    // Still attempt recovery and serve requests; each will surface the error.
+    console.error(
+      "[db] schema initialization failed:",
+      error instanceof Error ? error.message : error,
+    );
+  }
 
   try {
     const { getJunctionManager } = await import("@/services/junction-manager");
